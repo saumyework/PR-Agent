@@ -139,12 +139,24 @@ its line range and line count, and suggest the extracted method names. Full rule
 Each violation is a **Must-Fix**. Every call to `IMediator`/`ISender`/`IPublisher` (`mediator.Send(...)`,
 `_mediator.Publish(...)`, `sender.Send(...)`, `CreateStream(...)`) in new or changed code must pass a
 `CancellationToken` as the last argument, so a cancelled request stops the whole pipeline instead of running to the end.
-- Controllers and minimal-API endpoints: take `CancellationToken cancellationToken` as an action/endpoint parameter and pass it:
-  `await mediator.Send(command, cancellationToken)`.
-- Handlers, services and pipeline behaviors: pass the `cancellationToken` they received in `Handle(...)`; never pass
-  `CancellationToken.None` or `default` unless a comment explains why the work must survive cancellation.
-- A handler or service that calls a mediator but has no token in scope must add the parameter and thread it through its callers.
-- Report each call that has no token (quote the call and its line), and the missing parameter on the enclosing method.
+- Controllers and minimal-API endpoints: declare `CancellationToken cancellationToken` as an action/endpoint parameter.
+  ASP.NET Core binds it to `HttpContext.RequestAborted` itself (it is not a route, query or body value, and the caller
+  does not send it), but it flows nowhere unless the endpoint forwards it: `await mediator.Send(command, cancellationToken)`.
+  An endpoint that omits the parameter gets no token, and `Send` without a token uses `CancellationToken.None`, so
+  the handler never sees a client abort.
+- Services: any service method that calls a mediator must declare `CancellationToken cancellationToken` as its own
+  (last) parameter and pass it to `Send`/`Publish`, and its callers (handler or endpoint) pass theirs. Do not read the
+  token from `HttpContext`/`BaseService`, and do not give it a `= default` value to avoid updating the callers.
+- Handlers and pipeline behaviors: pass the `cancellationToken` they received in `Handle(...)` to every service call
+  they make and to every mediator call.
+- One token end to end: endpoint → `Send` → handler → service → any mediator call inside that service (and any service
+  it calls in turn). Every hop passes the same token it received. A handler that calls a service without passing its
+  token, or a service that calls `Send`/`Publish` without its own token, breaks the chain: report the service call or
+  the mediator call and the signature that must take the token.
+- Never create a new token for a mediator call (`new CancellationTokenSource().Token`, `CancellationToken.None`,
+  `default`, a token field or property on a base class). Report each one; the only exception is a comment explaining why
+  the work must survive cancellation.
+- Report each call that has no token (quote the call and its line), and the missing parameter on the enclosing endpoint or service method.
 
 ### Templates and images must live in the module's Resources folder (MUST-FIX)
 
