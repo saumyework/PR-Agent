@@ -134,6 +134,18 @@ nests deeper than 3 levels, even if it is shorter. Load data once in the caller 
 parameters, so the split does not add queries (see "One retrieval per repository per method"). Report the method name,
 its line range and line count, and suggest the extracted method names. Full rule: `guides/C#_Code_Review.txt` Rule 5.
 
+### Every mediator call must pass the cancellation token (MUST-FIX)
+
+Each violation is a **Must-Fix**. Every call to `IMediator`/`ISender`/`IPublisher` (`mediator.Send(...)`,
+`_mediator.Publish(...)`, `sender.Send(...)`, `CreateStream(...)`) in new or changed code must pass a
+`CancellationToken` as the last argument, so a cancelled request stops the whole pipeline instead of running to the end.
+- Controllers and minimal-API endpoints: take `CancellationToken cancellationToken` as an action/endpoint parameter and pass it:
+  `await mediator.Send(command, cancellationToken)`.
+- Handlers, services and pipeline behaviors: pass the `cancellationToken` they received in `Handle(...)`; never pass
+  `CancellationToken.None` or `default` unless a comment explains why the work must survive cancellation.
+- A handler or service that calls a mediator but has no token in scope must add the parameter and thread it through its callers.
+- Report each call that has no token (quote the call and its line), and the missing parameter on the enclosing method.
+
 ### Templates and images must live in the module's Resources folder (MUST-FIX)
 
 Each violation is a **Must-Fix**. Every email/SMS/HTML/document template and static image a module uses belongs in that

@@ -186,9 +186,9 @@ Observation:
 
 
 
-app.MapPost("/companies", async (CreateCompanyCommand command, IMediator mediator) =>
+app.MapPost("/companies", async (CreateCompanyCommand command, IMediator mediator, CancellationToken cancellationToken) =>
 {
-    var id = await mediator.Send(command);
+    var id = await mediator.Send(command, cancellationToken);
     return Results.Created($"/companies/{id}", id);
 });
 Recommendation:
@@ -1154,7 +1154,7 @@ These are executed for every IRequest<TResponse> using MediatR. For example:
 
 
 
-await mediator.Send(new CreateStudentCommand(...));
+await mediator.Send(new CreateStudentCommand(...), cancellationToken);
 This way, the system supports two authentication approaches seamlessly:
 
 Standard Bearer JWT token authentication.
@@ -2679,11 +2679,11 @@ public class UserController : ControllerBase
     private readonly IMediator _mediator;
     public UserController(IMediator mediator) => _mediator = mediator;
     [HttpGet("{id}")]
-    public async Task<IActionResult> Get(Guid id)
-        => Ok(await _mediator.Send(new GetUserByIdQuery(id)));
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+        => Ok(await _mediator.Send(new GetUserByIdQuery(id), cancellationToken));
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(Guid id, UpdateUserDto dto)
-        => Ok(await _mediator.Send(new UpdateUserCommand(id, dto.Name)));
+    public async Task<IActionResult> Update(Guid id, UpdateUserDto dto, CancellationToken cancellationToken)
+        => Ok(await _mediator.Send(new UpdateUserCommand(id, dto.Name), cancellationToken));
 }
 //seperate handler classes for query and command
 public class GetUserByIdHandler : IRequestHandler<GetUserByIdQuery, UserDto>
@@ -2738,7 +2738,7 @@ Always validate input before executing commands. Use FluentValidation with pipel
 //mix command and query
 public class SaveAndFetchUserHandler : IRequestHandler<SaveAndFetchUserCommand, UserDto>
 //use mediateR for simple dependency injections
-await _mediator.Send(new CalculateTaxCommand());
+await _mediator.Send(new CalculateTaxCommand(), cancellationToken);
 //controllers handle business logic
 if (user.IsActive && user.Age > 18) { ... }
 //overload handlers
