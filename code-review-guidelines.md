@@ -110,6 +110,15 @@ violation under **Must-Fix**, not Suggestions:
   O(table) per request and is a violation: filter by the needed ids or cache a stable lookup. Also flag
   `ToLower()` on a column inside `Contains`, paging without a unique tie-breaker, whole entities loaded for an
   existence check, and filter/sort columns with no matching index. List the indexes to confirm.
+- **Extension methods and link queries:** the extension methods and predicate/projection helpers that write queries
+  (`Extensions/*.cs`, `Expression<Func<...>>` members) get the same check as services. List their callers and how many
+  times one request runs them. Each of these is a violation: loading every row (all rounds of a tender, all supplier
+  links) into memory to find one by id or by a link, when `Where(x => x.Children.Any(c => c.FkId == id))` finds it in
+  SQL; a link check written as a correlated `!parent.Children.Any(c => c.Grandchildren.Any(g => g.FkId == row.Id))`
+  that runs per row with no index on that foreign key in the PR (name the index to add, or load the linked ids once
+  per request and pass them in); a projection with several nested correlated lists used only for one lookup; whole
+  entities or long `Include` chains loaded only to compute a few status fields (project to a DTO, or `AsNoTracking`);
+  and a query helper that takes no `CancellationToken`.
 - **Unused code:** a method, interface member, DTO, extension, constant, parameter or injected dependency with no caller, and a
   call or check whose result is discarded, must be removed in the same PR. A rule that is implemented but never called
   (for example an ownership check) is reported as a missing call. Say that no caller was found.
