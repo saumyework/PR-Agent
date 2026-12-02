@@ -136,7 +136,8 @@ its line range and line count, and suggest the extracted method names. Full rule
 
 ### Every mediator call must pass the cancellation token (MUST-FIX)
 
-Each violation is a **Must-Fix**. Every call to `IMediator`/`ISender`/`IPublisher` (`mediator.Send(...)`,
+Each violation is a **Must-Fix**. This rule applies to net8.0+ hosts (everything under `src/`); the legacy `Core/` and
+`JobPortal/` projects are on net7.0 and out of scope. Every call to `IMediator`/`ISender`/`IPublisher` (`mediator.Send(...)`,
 `_mediator.Publish(...)`, `sender.Send(...)`, `CreateStream(...)`) in new or changed code must pass a
 `CancellationToken` as the last argument, so a cancelled request stops the whole pipeline instead of running to the end.
 - Controllers and minimal-API endpoints: declare `CancellationToken cancellationToken` as an action/endpoint parameter.
@@ -157,6 +158,23 @@ Each violation is a **Must-Fix**. Every call to `IMediator`/`ISender`/`IPublishe
   `default`, a token field or property on a base class). Report each one; the only exception is a comment explaining why
   the work must survive cancellation.
 - Report each call that has no token (quote the call and its line), and the missing parameter on the enclosing endpoint or service method.
+- Scope: flag only new or changed code. When a service method gains the token parameter, ask for its direct callers to
+  pass the token; do not ask for a sweep of unrelated services in the same PR. Signatures that mirror EF Core
+  (`SaveChangesAsync(CancellationToken cancellationToken = default)` on the `I<Module>DbContext` interfaces) are exempt
+  from the `= default` ban. Untouched existing `= default` parameters are not flagged.
+- Do not swallow cancellation: a `catch (Exception)`/bare `catch` around awaited work must rethrow
+  `OperationCanceledException` (catch it first and `throw;`, or use `when (ex is not OperationCanceledException)`).
+  Do not add cancellation handling to `CustomExceptionHandler` for client aborts: ASP.NET Core's
+  `ExceptionHandlerMiddleware` already returns early (499, no custom handler call) when `RequestAborted` is cancelled.
+  Flag only a timeout or linked token that adds an `OperationCanceledException` the middleware will not treat as an abort
+  (it would reach the handler's default branch as a 500). The 499 early exit needs the host to call `UseExceptionHandler`
+  (`src/Web`, `SRM.Portal.Web` and `Dashboard.Web` do; `JobPortal.Web`, `OBP.Gateway.Web`, `BoldReports`,
+  `Notifications` and `Jobs` do not): flag a PR that adds MediatR endpoints to a host without it.
+- Background work (hosted services, scheduled jobs, fire-and-forget) has no request token: use the `stoppingToken` or the
+  job's token. `CancellationToken.None` is allowed only with a comment saying which step must finish and why (for
+  example a notification after the data is already committed). Writes (`SaveChangesAsync(cancellationToken)`) take the
+  token like any other call.
+- Full rule: `guides/Cancellation_Token_Rule.md`.
 
 ### Templates and images must live in the module's Resources folder (MUST-FIX)
 
